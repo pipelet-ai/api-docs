@@ -1,15 +1,27 @@
-# Image Edit API
+# Text To Image API
 
-This document describes the image edit endpoints in `https://api.pipelet.ai/fal/` route
+One prompt in, one image out. Two models are available:
 
-Use these endpoints to create image edit jobs, poll their status, cancel if still queued, and fetch the resulting image.
+| Model | Endpoint | Sizes | Notes |
+|-------|----------|-------|-------|
+| `z-image-text-to-image` | `https://api.pipelet.ai/fal/queue/z-image-text-to-image` | up to 2048×2048 pixels in all | The default. Fast, up to 4 images per request. |
+| [MiniMax-H3-Image](#h3-image-text-to-image) | `https://batch.pipelet.net/queue/minimax-h3-image-text-to-image` | 1 to 16 megapixels (4096×4096) | Finer detail and legible text; slower. |
+
+Both follow the same flow: create a request, poll its status, cancel it while it is still queued, fetch the resulting image.
 
 Note: All routes require an authenticated request (middleware `requireUser`).
+
+## Prompt enrichment {#t2i-prompt-enrichment}
+
+On both models a prompt shorter than **400 characters** is expanded into a detailed description before it is drawn, so a short brief ("a red fox in fresh snow") still gives a composed picture. A longer prompt is drawn as written; send `"enrich_prompt": true` to have it expanded as well. The image is always drawn at the size you asked for.
+
+---
+
+# z-image-text-to-image
 
 ## Base URL
 
 - Production: `https://api.pipelet.ai`
-
 
 ## Endpoints (quick reference)
 
@@ -18,48 +30,54 @@ Note: All routes require an authenticated request (middleware `requireUser`).
 - Cancel request: `PUT /fal/queue/z-image-text-to-image/requests/:requestId/cancel`
 - Fetch result: `GET /fal/queue/z-image-text-to-image/requests/:requestId`
 
----
-
 ## 1) Create a request
 
 POST `https://api.pipelet.ai/fal/queue/z-image-text-to-image`
 
 Body: JSON inputs for the model.
-- `width` and `height` for image resolution.
-- `prompt` for image edit prompt.
-- `priority` (optional, integer, default is 0) for priority in the queue, the bigger the number, the higher priority we have.
-- `batch_size` (optional, integer, default is 1) for batch size. Generate multiple images at once.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `prompt` | string | required | What to draw. See [Prompt enrichment](#t2i-prompt-enrichment). |
+| `width`, `height` | integer | `853` × `480` | Size of the image in pixels. At most **2048×2048 pixels in all** and 3072 on a side, so `2048`×`2048`, `2560`×`1440` and `2720`×`1536` all fit. A larger size is scaled down to that limit, keeping its aspect ratio. |
+| `batch_size` | integer | `1` | Number of images to generate, 1 to 4. |
+| `enrich_prompt` | boolean | optional | `true` expands a prompt of 400 characters or more as well. |
+| `priority` | integer | `0` | Priority in the queue; the bigger the number, the higher the priority. |
 
 Example:
+
 ```bash
 curl -XPOST https://api.pipelet.ai/fal/queue/z-image-text-to-image -H "Authorization: Bearer <your-api-key>" -d '{
-    "width": "3200",
-    "height": "2000",
+    "width": 1920,
+    "height": 1080,
     "batch_size": 4,
-    "prompt": "The girl from first image is playing chess with the girl from second image, on the ancient table from third image."
+    "prompt": "A red fox in fresh snow at dawn, telephoto"
 }'
-
 ```
+
 It will return something like below:
+
 ```json
 {
   "request_id": "rn5r12q9pdu6yvb3nxty",
-  "response_url": "https://api.pipelet.ai/fal/queue/z-image-image-edit/requests/rn5r12q9pdu6yvb3nxty",
-  "status_url": "https://api.pipelet.ai/fal/queue/z-image-image-edit/requests/rn5r12q9pdu6yvb3nxty/status",
-  "cancel_url": "https://api.pipelet.ai/fal/queue/z-image-image-edit/requests/rn5r12q9pdu6yvb3nxty/cancel"
+  "response_url": "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty",
+  "status_url": "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty/status",
+  "cancel_url": "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty/cancel"
 }
 ```
+
 Notes:
 - `request_id` is your handle for this job.
 - Use `status_url` to poll for progress.
 - Use `response_url` to fetch the completed result.
 - Use `cancel_url` to cancel if the job has not started yet.
 
+## 2) Poll for status
 
-We will query the status of the job using the `status_url`.
 ```bash
-curl "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty/status" -H "Authorization: Bearer $API_GATEWAY_USER_TOKEN"
+curl "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty/status" -H "Authorization: Bearer <your-api-key>"
 ```
+
 Example response for status:
 
 ```json
@@ -73,23 +91,129 @@ Example response for status:
   "response_url": "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty"
 }
 ```
-When the status changes to "COMPLETED", we can fetch the result using the `response_url`.
+
+## 3) Fetch the result
+
+When the status changes to `COMPLETED`, fetch the result using the `response_url`.
+
 ```bash
-curl "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty" -H "Authorization: Bearer $API_GATEWAY_USER_TOKEN"
+curl "https://api.pipelet.ai/fal/queue/z-image-text-to-image/requests/rn5r12q9pdu6yvb3nxty" -H "Authorization: Bearer <your-api-key>"
 ```
-Example response for result:
+
+Example response for result (`image` is the first image, `results` lists all of them when `batch_size` is above 1):
+
 ```json
 {
   "image": {
-    "data_uri": "https://prod-batch-files.ae2b0858dbcfcff39cc58bac85b7c66d.r2.cloudflarestorage.com/outputs/z_image_image_edit_api/2DPBix_z_image_image__00008_.png?X-Amz-Expires=7200&X-Amz-Date=20251025T051931Z&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=9ca0f6abba71e6073fe4c8a9b21997d5%2F20251025%2Fauto%2Fs3%2Faws4_request&X-Amz-SignedHeaders=host&X-Amz-Signature=1031cdf308033f8cd7f9600379d16b6ac969bdb412986bc310c138ef33e1f88f",
-    "file_name": "2DPBix_z_image_image__00008_.png"
+    "data_uri": "https://prod-batch-files.<account>.r2.cloudflarestorage.com/outputs/z_image_text_to_image_api/2DPBix_ComfyUI_00001_.png?X-Amz-Expires=7200&X-Amz-...",
+    "file_name": "2DPBix_ComfyUI_00001_.png"
   },
   "results": [
-    "https://prod-batch-files.ae2b0858dbcfcff39cc58bac85b7c66d.r2.cloudflarestorage.com/outputs/z_image_image_edit_api/2DPBix_z_image_image__00008_.png?X-Amz-Expires=7200&X-Amz-Date=20251025T051931Z&X-Amz-Algorithm=AWS4-HMAC-SHA256....",
-    "https://prod-batch-files.ae2b0858dbcfcff39cc58bac85b7c66d.r2.cloudflarestorage.com/outputs/z_image_image_edit_api/2DPBix_z_image_image__00009_.png?X-Amz-Expires=7200&X-Amz-Date=20251025T051931Z&X-Amz-Algorithm=AWS4-HMAC-SHA256....",
-    "https://prod-batch-files.ae2b0858dbcfcff39cc58bac85b7c66d.r2.cloudflarestorage.com/outputs/z_image_image_edit_api/2DPBix_z_image_image__00010_.png?X-Amz-Expires=7200&X-Amz-Date=20251025T051931Z&X-Amz-Algorithm=AWS4-HMAC-SHA256....",
-    "https://prod-batch-files.ae2b0858dbcfcff39cc58bac85b7c66d.r2.cloudflarestorage.com/outputs/z_image_image_edit_api/2DPBix_qwen_image__00011_.png?X-Amz-Expires=7200&X-Amz-Date=20251025T051931Z&X-Amz-Algorithm=AWS4-HMAC-SHA256...."
+    "https://prod-batch-files.<account>.r2.cloudflarestorage.com/outputs/z_image_text_to_image_api/2DPBix_ComfyUI_00001_.png?X-Amz-Expires=7200&X-Amz-...",
+    "https://prod-batch-files.<account>.r2.cloudflarestorage.com/outputs/z_image_text_to_image_api/2DPBix_ComfyUI_00002_.png?X-Amz-Expires=7200&X-Amz-...",
+    "https://prod-batch-files.<account>.r2.cloudflarestorage.com/outputs/z_image_text_to_image_api/2DPBix_ComfyUI_00003_.png?X-Amz-Expires=7200&X-Amz-...",
+    "https://prod-batch-files.<account>.r2.cloudflarestorage.com/outputs/z_image_text_to_image_api/2DPBix_ComfyUI_00004_.png?X-Amz-Expires=7200&X-Amz-..."
   ]
 }
 ```
 
+---
+
+# MiniMax-H3-Image {#h3-image-text-to-image}
+
+MiniMax-H3-Image draws at 1 to 16 megapixels, with finer detail and legible text in the picture. It is slower than `z-image-text-to-image`, and it is served from `batch.pipelet.net` only (`api.pipelet.ai` does not carry it). The same model also edits images: see [Image Edit](./image-edit-quickstart#h3-image-edit).
+
+## Base URL
+
+- Production: `https://batch.pipelet.net`
+
+## Endpoints (quick reference)
+
+- Create request: `POST /queue/minimax-h3-image-text-to-image`
+- Check status: `GET /queue/minimax-h3-image-text-to-image/requests/:requestId/status`
+- Cancel request: `PUT /queue/minimax-h3-image-text-to-image/requests/:requestId/cancel`
+- Fetch result: `GET /queue/minimax-h3-image-text-to-image/requests/:requestId`
+
+**Free tier.** `minimax-h3-image-text-to-image` is the paid queue. A request that carries `x-user-subscription: free` (or no subscription header at all) is moved to `minimax-h3-image-text-to-image-free`: the same job on the same workers, scheduled on the free queue with its wait time. The URLs in the response then name the `-free` queue; use the URLs returned with the request.
+
+## 1) Create a request
+
+POST `https://batch.pipelet.net/queue/minimax-h3-image-text-to-image`
+
+Body: JSON inputs for the model.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `prompt` | string | required | What to draw, at most 12000 characters. See [Prompt enrichment](#t2i-prompt-enrichment). |
+| `aspect_ratio` | string | `1:1` | Shape of the image, e.g. `16:9`, `4:3`, `1:1`, `3:4`, `9:16`. Used together with `megapixels`. |
+| `megapixels` | number | `4` | Area of the image, in units of 2^20 pixels. `4` is the 2K tier, `16` the 4K tier (see the table below). |
+| `width`, `height` | integer | optional | An exact size instead of `aspect_ratio` + `megapixels`. Send both or neither; each is rounded to a multiple of 32. |
+| `seed` | integer | random | Set it to reproduce an image. |
+| `output_format` | string | `png` | `png` or `jpg`. |
+| `enrich_prompt` | boolean | optional | `true` expands a prompt of 400 characters or more as well. |
+
+Sizes for the two usual `megapixels` values:
+
+| `aspect_ratio` | `megapixels: 4` (2K) | `megapixels: 16` (4K) |
+|----------------|----------------------|-----------------------|
+| `1:1` | 2048×2048 | 4096×4096 |
+| `4:3` | 2368×1760 | 4736×3552 |
+| `16:9` | 2720×1536 | 5472×3072 |
+
+With no size fields at all the image is 2048×2048. Whichever way the size is given, each side must be 512 to 8192 pixels, the aspect ratio within 1:4 to 4:1, and the area 1 to 16.8 megapixels.
+
+A request that cannot be rendered is refused at once with a `400` that says why, and nothing is queued: a missing prompt, a size outside the limits above, reference images (those belong on [the edit queue](./image-edit-quickstart#h3-image-edit)), a `batch_size` other than 1 (submit one job per image), a non-integer `seed`, an unknown `output_format`. A prompt the content check refuses is a `422`.
+
+Example:
+
+```bash
+curl 'https://batch.pipelet.net/queue/minimax-h3-image-text-to-image' \
+  -H 'Content-Type: application/json' \
+  -H 'x-user-id: xy728e9er' \
+  -H 'Authorization: Bearer <api-key>' \
+  -d '{"prompt": "A ginger cat sunbathing on a windowsill, warm afternoon light, film look", "aspect_ratio": "16:9", "megapixels": 16}'
+```
+
+Example response:
+
+```json
+{
+  "request_id": "12",
+  "response_url": "https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/12",
+  "status_url": "https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/12/status",
+  "cancel_url": "https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/12/cancel"
+}
+```
+
+## 2) Poll for status
+
+GET `https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/:requestId/status`
+
+```bash
+curl 'https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/12/status' \
+  -H 'Authorization: Bearer <api-key>'
+```
+
+Possible terminal states: `COMPLETED`, `FAILED`, `CANCELLED`. A request can be cancelled with `PUT` on its `cancel_url` while it is still `IN_QUEUE`.
+
+## 3) Fetch the result
+
+GET `https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/:requestId`
+
+```bash
+curl 'https://batch.pipelet.net/queue/minimax-h3-image-text-to-image/requests/12' \
+  -H 'Authorization: Bearer <api-key>'
+```
+
+Example response (the field is named `video` on every `batch.pipelet.net` queue, whatever the output is; here it is the image):
+
+```json
+{
+  "video": {
+    "data_uri": "https://prod-batch-files.<account>.r2.cloudflarestorage.com/...png?X-Amz-Expires=14400&X-Amz-...",
+    "data_url": "https://prod-batch-files.<account>.r2.cloudflarestorage.com/...png?X-Amz-Expires=14400&X-Amz-..."
+  }
+}
+```
+
+The URL is valid for 4 hours; fetch the result again for a fresh one.
