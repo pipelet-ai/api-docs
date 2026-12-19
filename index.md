@@ -26,6 +26,7 @@ title: Home
       <a href="./docs/long-video-quickstart">Long Video Quickstart</a>
       <a href="./docs/webhook-quick-start">Webhook Quickstart</a>
       <a href="./docs/music-video-quickstart">Music Video Quickstart</a>
+      <a href="./docs/music-short-video-quickstart">Short Music Video Quickstart</a>
       <a href="./docs/video-extension-quickstart">Video Extension Quickstart</a>
       <a href="./docs/h3">MiniMax H3 Video Quickstart</a>
       <a href="./docs/ltx23-i2v-t2v-quickstart">LTX23 Image/Text To Video Quickstart</a>
