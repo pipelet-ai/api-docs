@@ -5,7 +5,7 @@ One prompt in, one image out. Two models are available:
 | Model | Endpoint | Sizes | Notes |
 |-------|----------|-------|-------|
 | `z-image-text-to-image` | `https://api.pipelet.ai/fal/queue/z-image-text-to-image` | up to 2048×2048 pixels in all | The default. Fast, up to 4 images per request. |
-| [MiniMax-H3-Image](#h3-image-text-to-image) | `https://batch.pipelet.net/queue/minimax-h3-image-text-to-image` | 1 to 16 megapixels (4096×4096) | Finer detail and legible text; slower. |
+| [MiniMax-H3-Image](#h3-image-text-to-image) | `https://batch.pipelet.net/queue/minimax-h3-image-text-to-image` | 1 to 16 megapixels (4096×4096) | Finer detail and legible text; slower. Prompt only: for reference images use [its edit queue](./image-edit-quickstart#h3-image-edit). |
 
 Both follow the same flow: create a request, poll its status, cancel it while it is still queued, fetch the resulting image.
 
@@ -121,7 +121,26 @@ Example response for result (`image` is the first image, `results` lists all of 
 
 # MiniMax-H3-Image {#h3-image-text-to-image}
 
-MiniMax-H3-Image draws at 1 to 16 megapixels, with finer detail and legible text in the picture. It is slower than `z-image-text-to-image`, and it is served from `batch.pipelet.net` only (`api.pipelet.ai` does not carry it). The same model also edits images: see [Image Edit](./image-edit-quickstart#h3-image-edit).
+MiniMax-H3-Image draws at 1 to 16 megapixels, with finer detail and legible text in the picture. It is slower than `z-image-text-to-image`, and it is served from `batch.pipelet.net` only (`api.pipelet.ai` does not carry it). This queue takes a prompt and no images.
+
+**Using reference images.** To draw from one or more input images (a character, a product, a room, a style), send the request to the model's other queue, `minimax-h3-image-edit`. It takes 1 to 8 references in an `images` list and the same size, `seed` and `output_format` fields as this queue; the prompt names them as `<Picture 1>`, `<Picture 2>`, … in list order. A reference image sent to `minimax-h3-image-text-to-image` is refused with a `400`.
+
+```bash
+curl 'https://batch.pipelet.net/queue/minimax-h3-image-edit' \
+  -H 'Content-Type: application/json' \
+  -H 'x-user-id: xy728e9er' \
+  -H 'Authorization: Bearer <api-key>' \
+  -d '{
+    "prompt": "The girl in <Picture 1> plays chess at the table from <Picture 2>. Keep her face and outfit unchanged.",
+    "images": [
+      "https://resource.pipelet.net/images/instagram_test.jpeg",
+      "https://resource.pipelet.net/images/ancient_table.jpg"
+    ],
+    "aspect_ratio": "16:9"
+  }'
+```
+
+Two differences from this queue: the edit prompt is used exactly as written (it is never expanded), and `aspect_ratio` does not follow the input images, so set it. Full reference: [Image Edit, MiniMax-H3-Image](./image-edit-quickstart#h3-image-edit).
 
 ## Base URL
 
