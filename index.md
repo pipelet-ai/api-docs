@@ -20,6 +20,8 @@ title: Home
       <a href="./docs/text-to-image-quickstart">Text To Image Quickstart</a>
       <a href="./docs/instagram-generator-quickstart">Instagram Generator Quickstart</a>
       <a href="./docs/voice-design-quickstart">Voice Design Quickstart</a>
+      <a href="./docs/video-relight-quickstart">Video Relight Quickstart</a>
+      <a href="./docs/video-background-replace-quickstart">Video Background Replacement Quickstart</a>
       <a href="./docs/video-face-swap-quickstart">Video Face Swap Quickstart</a>
       <a href="./docs/image-edit-multi-angle-quickstart">Image Edit Multi Angle Quickstart</a>
       <a href="./docs/singing-photo-quickstart">Singing Photo Quickstart</a>
